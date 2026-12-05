@@ -1,0 +1,171 @@
+# Integración continua (sección 11 de la guía).
+#
+# Los cuatro trabajos corren en TODOS los PR, sin filtros por ruta: la protección
+# de main los exige como "checks" obligatorios, y un check que no se ejecuta se
+# queda "pendiente" para siempre y bloquearía la fusión.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Si se sube un commit nuevo al mismo PR, se cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------------------------------------------------ agente
+  agent:
+    name: agent
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v5
+
+      # rustup ya viene en el runner; al ejecutar `rustup show` dentro de agent/
+      # lee rust-toolchain.toml e instala exactamente esa versión y componentes.
+      - name: Instalar toolchain de Rust
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: agent
+
+      - name: Formato (rustfmt)
+        run: cargo fmt --check
+
+      - name: Análisis estático (clippy)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Pruebas
+        run: cargo test
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Auditoría de dependencias (RustSec)
+        run: cargo audit
+
+  # ------------------------------------------------------------------- panel
+  panel:
+    name: panel
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: panel
+
+    # Contenedores auxiliares que GitHub levanta junto al trabajo.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: panel
+          POSTGRES_USER: panel
+          POSTGRES_PASSWORD: panel-ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U panel"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4.3-management
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 10
+
+    # Las variables de entorno reales tienen prioridad sobre .env y sobre los
+    # <env> de phpunit.xml, así que en CI las pruebas usan PostgreSQL.
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: panel
+      DB_USERNAME: panel
+      DB_PASSWORD: panel-ci
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # 8.4 es la versión mínima que admite composer.lock (Symfony 8 / Pest 5).
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: sodium, openssl, pgsql, pdo_pgsql
+          coverage: none
+
+      - name: Caché de Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('panel/composer.lock') }}
+
+      - name: Validar composer.json
+        run: composer validate --strict
+
+      - name: Instalar dependencias
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Preparar .env
+        run: cp .env.example .env && php artisan key:generate
+
+      - name: Formato (Pint)
+        run: ./vendor/bin/pint --test
+
+      - name: Análisis estático (Larastan)
+        run: ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+      - name: Migraciones contra PostgreSQL
+        run: php artisan migrate --force
+
+      - name: Pruebas (Pest)
+        run: ./vendor/bin/pest
+
+  # --------------------------------------------------------------- contratos
+  contracts:
+    name: contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Instalar validador de JSON Schema
+        run: pip install check-jsonschema
+
+      - name: Validar esquemas
+        run: make contracts-check
+
+      # Los vectores de firma se crean en S0-6. Hasta entonces este paso pasa;
+      # en cuanto aparezca un vector, falla a propósito para obligar a conectar
+      # aquí las pruebas de Rust y de PHP que lo verifican.
+      - name: Vectores de firma (Rust y PHP)
+        run: |
+          if [ -z "$(find contracts/vectors -name '*.json')" ]; then
+            echo "contracts/vectors está vacío: nada que verificar (llega en S0-6)"
+          else
+            echo "::error::Hay vectores pero su verificación aún no está conectada al CI (S0-6)"
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------- secretos
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # historial completo: un secreto borrado sigue en git
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

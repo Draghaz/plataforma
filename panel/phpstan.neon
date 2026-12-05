@@ -1,0 +1,11 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - database/
+        - routes/
+    # Nivel 0 (laxo) a 10 (máximo). Empezamos estrictos sobre un proyecto vacío:
+    # es más fácil mantener un nivel alto desde el principio que subirlo después.
+    level: 8

@@ -1,0 +1,5 @@
+# Fija el compilador para todo el equipo y para CI (sección 3 de la guía).
+# rustup lee este archivo y descarga la versión indicada automáticamente.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

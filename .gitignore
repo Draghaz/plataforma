@@ -1,0 +1,24 @@
+# --- Material criptográfico: NUNCA se versiona (invariante de seguridad, sección 11) ---
+infra/pki/out/
+*.key
+*.pem
+*.p12
+*.csr
+
+# --- Secretos y configuración local ---
+.env
+.env.*
+!.env.example
+
+# --- Artefactos de compilación y dependencias ---
+target/
+vendor/
+node_modules/
+
+# --- Resultados generados por los escenarios de evaluación ---
+eval/results/
+
+# --- Sistema operativo / editores ---
+.DS_Store
+.idea/
+.vscode/
