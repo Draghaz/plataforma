@@ -2,7 +2,7 @@
 //! los subcomandos `enroll`, `run` y `status` llegan en S1.
 
 fn main() {
-println!(  "agent {}",env!("CARGO_PKG_VERSION")  );
+    println!("agent {}", env!("CARGO_PKG_VERSION"));
 }
 
 #[cfg(test)]
