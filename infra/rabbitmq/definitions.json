@@ -1,0 +1,37 @@
+{
+  "rabbit_version": "4.3.8",
+  "vhosts": [{ "name": "/plataforma" }],
+  "users": [
+    {
+      "name": "panel",
+      "password_hash": "",
+      "hashing_algorithm": "rabbit_password_hashing_sha256",
+      "tags": []
+    }
+  ],
+  "permissions": [
+    {
+      "user": "panel",
+      "vhost": "/plataforma",
+      "configure": "^$",
+      "write": "^ops\\.commands$",
+      "read": "^panel\\.(results|heartbeats)$"
+    }
+  ],
+  "exchanges": [
+    { "name": "ops.commands",   "vhost": "/plataforma", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "ops.results",    "vhost": "/plataforma", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "ops.heartbeats", "vhost": "/plataforma", "type": "direct", "durable": true, "auto_delete": false, "internal": false, "arguments": {} },
+    { "name": "ops.dlx",        "vhost": "/plataforma", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {} }
+  ],
+  "queues": [
+    { "name": "panel.results",    "vhost": "/plataforma", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } },
+    { "name": "panel.heartbeats", "vhost": "/plataforma", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "classic", "x-message-ttl": 120000 } },
+    { "name": "ops.rejected",     "vhost": "/plataforma", "durable": true, "auto_delete": false, "arguments": { "x-queue-type": "quorum" } }
+  ],
+  "bindings": [
+    { "source": "ops.results",    "vhost": "/plataforma", "destination": "panel.results",    "destination_type": "queue", "routing_key": "result",    "arguments": {} },
+    { "source": "ops.heartbeats", "vhost": "/plataforma", "destination": "panel.heartbeats", "destination_type": "queue", "routing_key": "heartbeat", "arguments": {} },
+    { "source": "ops.dlx",        "vhost": "/plataforma", "destination": "ops.rejected",     "destination_type": "queue", "routing_key": "",          "arguments": {} }
+  ]
+}

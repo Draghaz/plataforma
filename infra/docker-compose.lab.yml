@@ -1,0 +1,40 @@
+# Plano de control del laboratorio (guía §4). Las rutas son relativas a infra/.
+name: plataforma-lab
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.3.8-management       # parche fijado en S0-2
+    hostname: rabbit-lab                   # el nombre del nodo y el CN del certificado
+    ports:
+      - "5671:5671"     # AMQPS (agentes y panel)
+      - "15671:15671"   # API de gestión por HTTPS
+    volumes:
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./pki/out/rabbitmq:/etc/rabbitmq/certs:ro
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      # Comprueba que el listener TLS existe sin conectarse a él (una conexión sin
+      # certificado de cliente sería rechazada, que es justo lo que queremos).
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_listener", "5671"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: panel
+      POSTGRES_USER: panel
+      POSTGRES_PASSWORD: panel-lab   # solo laboratorio
+    ports: ["5432:5432"]
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "panel"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  rabbit-data: {}
+  pg-data: {}

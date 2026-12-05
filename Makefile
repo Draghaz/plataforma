@@ -10,7 +10,7 @@ SHELL := /bin/bash
 
 LAB_COMPOSE := infra/docker-compose.lab.yml
 
-.PHONY: help pki lab-up lab-down panel-dev panel-workers agent-build vm-up \
+.PHONY: help pki lab-up lab-down lab-reset panel-dev panel-workers agent-build vm-up \
         sample-images test test-agent test-panel contracts-check eval
 
 help: ## Muestra esta ayuda
@@ -19,17 +19,18 @@ help: ## Muestra esta ayuda
 
 # ---------------------------------------------------------------- laboratorio
 
-pki: ## Genera CA, certificados y clave de firma en infra/pki/out/ (pendiente: S0-2)
-	@test -f infra/pki/make-ca.sh || { echo "pendiente: S0-2"; exit 1; }
-	bash infra/pki/make-ca.sh
+pki: ## Genera CA, certificados y clave de firma en infra/pki/out/ (FORCE=1 para regenerar)
+	FORCE=$(FORCE) bash infra/pki/make-ca.sh
 
-lab-up: ## Arranca RabbitMQ y PostgreSQL del laboratorio (pendiente: S0-2)
-	@test -f $(LAB_COMPOSE) || { echo "pendiente: S0-2"; exit 1; }
-	docker compose -f $(LAB_COMPOSE) up -d
+lab-up: ## Arranca RabbitMQ (solo TLS) y PostgreSQL y espera a que estén sanos
+	@test -f infra/pki/out/rabbitmq/server.pem || { echo "Falta el material criptográfico: ejecuta 'make pki' primero"; exit 1; }
+	docker compose -f $(LAB_COMPOSE) up -d --wait
 
-lab-down: ## Detiene el laboratorio
-	@test -f $(LAB_COMPOSE) || { echo "pendiente: S0-2"; exit 1; }
+lab-down: ## Detiene el laboratorio (los datos se conservan en los volúmenes)
 	docker compose -f $(LAB_COMPOSE) down
+
+lab-reset: ## Detiene el laboratorio y BORRA sus volúmenes (colas y base de datos)
+	docker compose -f $(LAB_COMPOSE) down -v
 
 vm-up: ## Crea las VM node-1 y node-2 (pendiente: S0-7)
 	@echo "pendiente: S0-7"; exit 1

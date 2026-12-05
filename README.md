@@ -30,11 +30,11 @@ La referencia técnica es la *Guía de desarrollo* del proyecto.
 ```bash
 make help          # lista todos los objetivos
 
-make pki           # genera CA y certificados del laboratorio      (S0-2)
-make lab-up        # arranca RabbitMQ (solo TLS) y PostgreSQL      (S0-2)
+make pki           # genera CA, certificados y clave de firma (infra/pki/out/)
+make lab-up        # arranca RabbitMQ (solo TLS 1.3, mTLS) y PostgreSQL
 make panel-dev     # composer install, migraciones, seeders y php artisan serve
 make agent-build   # compila el agente en modo release
-make lab-down      # detiene el laboratorio
+make lab-down      # detiene el laboratorio (detalles en infra/README.md)
 ```
 
 Los objetivos marcados con una historia todavía no están implementados y lo indican
